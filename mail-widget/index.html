@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Inbox attention</title>
-<meta name="claude:search" content="A small desktop widget that reads your recent Gmail inbox and has Claude pick out the emails that need your attention. It shows a short prioritised list (urgent, today, later) with one-line summaries and suggested actions, a refresh button and a menu bar count. Similar to an inbox triage or email digest panel.">
-<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["menu-bar", "notifications"]}</script>
+<meta name="claude:search" content="A small floating desktop widget that reads your recent Gmail inbox and has Claude pick out the emails that need your attention. It shows a short prioritised list (urgent, today, later) with one-line summaries and suggested actions, a refresh button and a menu bar count. Similar to an inbox triage or email digest panel.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["overlay", "menu-bar", "notifications"]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@600&display=swap" rel="stylesheet">
 <style>
@@ -43,10 +43,22 @@ li.urgent{border-inline-start:4px solid var(--or)}
 @media(prefers-reduced-motion:reduce){.bar i{animation:none;width:100%}}
 #tray{display:none;margin-top:16px}
 footer{font-size:13px;color:var(--mute);padding:0 20px 20px}
+.ctl{display:none;gap:4px;position:absolute;top:8px;right:8px;app-region:no-drag}
+.ctl button{min-height:30px;min-width:30px;padding:0 8px;border-radius:8px;background:rgba(16,34,58,.12);color:#10223a;font-size:13px}
+.ctl button[aria-pressed=true]{background:#10223a;color:#fff}
+html.w,html.w body{background:transparent;height:100%}
+html.w body{padding:6px;overflow:hidden}
+html.w .card{background:var(--bg);border-radius:18px;height:100%;overflow:auto;box-shadow:0 6px 24px rgba(0,0,0,.25);position:relative}
+html.w header{padding:40px 16px 14px;position:sticky;top:0;z-index:1}
+html.w h1{font-size:30px}html.w #digest{font-size:14px;margin-top:8px}
+html.w main{padding:4px 12px 16px}html.w footer{display:none}html.w .ctl{display:flex}
+html.w li{padding:10px 12px}
 </style>
 </head>
 <body>
+<div class="card">
 <header>
+  <div class="ctl"><button id="pin" type="button" aria-pressed="false" title="Keep on top of other windows">Pin</button><button id="hide" type="button" title="Hide the widget (bring it back from the menu bar)" aria-label="Hide">×</button></div>
   <div class="top">
     <h1 id="count">Inbox<small id="sub">Checking your mail…</small></h1>
     <button id="refresh" type="button">Refresh</button>
@@ -60,6 +72,7 @@ footer{font-size:13px;color:var(--mute);padding:0 20px 20px}
   <button id="tray" type="button">Show count in menu bar</button>
 </main>
 <footer>Reads mail from your inbox for the last 3 days, leaving out the promotions and social tabs. Claude decides what needs you; open the email to be sure. Nothing is sent or changed in your mailbox.</footer>
+</div>
 <script type="module">
 {
 const $ = i => document.getElementById(i);
@@ -223,14 +236,31 @@ async function notifyUrgent() {
     return;
   }
   desktop.app.dock.setIcon(icon(256)).catch(() => {});
-  desktop.window.setOptions({titleBarStyle: 'hiddenInset', dragHeight: 36, width: 400, height: 680, minWidth: 320, minHeight: 400}).catch(() => {});
+  let pinned = false; try { pinned = localStorage.getItem('mw-pin') === '1'; } catch {}
+  const widgetOpts = () => ({frame: false, transparent: true, alwaysOnTop: pinned, dragHeight: 0, hasShadow: false, resizable: true, width: 360, height: 540, minWidth: 300, minHeight: 320});
+  const goWidget = async () => {
+    const r = await desktop.window.setOptions(widgetOpts()).catch(() => null);
+    if (!r || r.reloading) return !!r;
+    document.documentElement.classList.add('w');
+    try { if (!localStorage.getItem('mw-placed')) { await desktop.window.place({anchor: 'top_right', margin: 24, width: 360, height: 540}); localStorage.setItem('mw-placed', '1'); } } catch {}
+    desktop.window.setVisibleOnAllWorkspaces(true).catch(() => {});
+    $('pin').setAttribute('aria-pressed', String(pinned));
+    return true;
+  };
+  $('pin').onclick = () => { pinned = !pinned; try { localStorage.setItem('mw-pin', pinned ? '1' : '0'); } catch {} goWidget(); };
+  $('hide').onclick = () => desktop.window.hide().catch(() => {});
   const p = await desktop.permissions.state().catch(() => ({}));
+  if (p.overlay === 'granted') await goWidget();
+  else desktop.window.setOptions({titleBarStyle: 'hiddenInset', dragHeight: 36, width: 400, height: 680, minWidth: 320, minHeight: 400}).catch(() => {});
   if (p['menu-bar'] === 'granted') { trayOn = true; render(); }
-  else if (p['menu-bar'] === 'prompt' || p.notifications === 'prompt') {
-    const b = $('tray'); b.style.display = 'inline-block'; b.textContent = 'Show count in menu bar and alert me';
+  if (p.overlay !== 'granted' || p['menu-bar'] === 'prompt' || p.notifications === 'prompt') {
+    const b = $('tray'); b.style.display = 'inline-block'; b.textContent = 'Make it a desktop widget';
     b.onclick = async () => {
-      const r = await desktop.permissions.request(['menu-bar', 'notifications']).catch(() => ({}));
-      trayOn = r['menu-bar'] === 'granted'; b.style.display = 'none'; render(); notifyUrgent();
+      const r = await desktop.permissions.request(['overlay', 'menu-bar', 'notifications']).catch(() => ({}));
+      b.style.display = 'none';
+      trayOn = r['menu-bar'] === 'granted'; render(); notifyUrgent();
+      if (r.overlay === 'granted') goWidget();
+      else if (r.overlay === 'denied') { b.style.display = 'inline-block'; b.textContent = 'Widget mode was not allowed: change permissions'; b.onclick = () => desktop.permissions.manage().catch(() => {}); }
     };
   }
 })();

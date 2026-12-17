@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Inbox attention</title>
-<meta name="claude:search" content="A minimal floating desktop widget that reads your recent Gmail inbox and has Claude list, as short bullet points, only the emails that are important. If nothing is important it stays almost empty. Similar to an inbox triage or email digest panel.">
+<meta name="claude:search" content="A minimal floating desktop widget that reads your recent Gmail inbox and has Claude list, as short bullet points, only the emails that are important, beside a column totalling the money you spent today from transaction emails. If nothing is important the mail side stays almost empty. Similar to an inbox triage or email digest panel.">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["overlay", "menu-bar"]}</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -12,7 +12,17 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif}
-.card{padding:14px 16px 16px;max-width:560px}
+.card{padding:14px 16px 16px;max-width:760px}
+.cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
+@media(max-width:420px){.cols{grid-template-columns:minmax(0,1fr)}}
+.spend{border-inline-start:1px solid light-dark(#e3ebf3,#1c2c42);padding-inline-start:16px}
+.spend h3{font-weight:600;font-size:14px;margin:0;min-height:28px;display:flex;align-items:center}
+#total{font-size:26px;font-weight:600;line-height:1.1;margin-top:8px}
+#spends{list-style:none;padding:0;margin:8px 0 0;font-size:13px}
+#spends li{display:flex;justify-content:space-between;gap:8px;margin:4px 0}
+#spends li span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+#snote{color:var(--mute);font-size:13px;margin:6px 0 0}
+#snote.err{color:var(--dot)}
 .bar{display:flex;align-items:center;gap:6px;app-region:drag;min-height:28px}
 .bar b{font-weight:600;font-size:14px;flex:1}
 .bar button{app-region:no-drag}
@@ -34,7 +44,7 @@ html.w #pin,html.w #hide{display:inline-block}
 </style>
 </head>
 <body>
-<div class="card">
+<div class="card"><div class="cols"><div>
   <div class="bar">
     <b>Mail</b>
     <button id="wbtn" type="button">Make it a widget</button>
@@ -44,7 +54,14 @@ html.w #pin,html.w #hide{display:inline-block}
   </div>
   <ul id="list"></ul>
   <p id="note">Checking…</p>
-</div>
+  </div>
+  <div class="spend">
+    <h3>Spent today</h3>
+    <div id="total">–</div>
+    <ul id="spends"></ul>
+    <p id="snote">Checking…</p>
+  </div>
+</div></div>
 <script type="module">
 {
 const $ = i => document.getElementById(i);
@@ -107,15 +124,81 @@ async function start() {
       note(code === 'server_not_connected' ? 'Gmail is not connected in Claude.' : 'Could not read Gmail: ' + (ev.error?.message || code), true);
     }
   }, {refetchInterval: 15 * 60 * 1000});
+  watchSpend();
 }
 
 $('refresh').onclick = async () => {
   if (busy) return;
   if (!mcp) return start();
   note('Checking…');
-  try { threads = parse((await mcp.callTool('Gmail', 'search_threads', {query: QUERY, pageSize: 40, view: 'THREAD_VIEW_SUMMARY'}))?.payload); await summarise(true); }
+  try {
+    const [a, b] = await Promise.all([
+      mcp.callTool('Gmail', 'search_threads', {query: QUERY, pageSize: 40, view: 'THREAD_VIEW_SUMMARY'}),
+      mcp.callTool('Gmail', 'search_threads', {query: spendQuery(), pageSize: 40, view: 'THREAD_VIEW_MINIMAL'})]);
+    threads = parse(a?.payload); spendMsgs = parseMsgs(b?.payload);
+    await Promise.all([summarise(true), summariseSpend(true)]);
+  }
   catch (e) { note('Could not read Gmail: ' + (e?.message || e), true); }
 };
+
+// ---- Money spent today, from transaction emails ----
+const pad = n => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const localDay = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const spendQuery = () => `newer_than:2d (debited OR spent OR debit OR transaction OR txn OR paid OR payment OR purchase OR UPI OR card OR receipt OR order OR charged) -in:sent -category:promotions -category:social`;
+let spendDay = '', spendWatch = null, spendKey = '', spendMsgs = [];
+function snote(msg, err) { const n = $('snote'); n.textContent = msg || ''; n.className = err ? 'err' : ''; n.style.display = msg ? '' : 'none'; }
+function money(v, cur) { try { return new Intl.NumberFormat(undefined, {style: 'currency', currency: cur, maximumFractionDigits: 2}).format(v); } catch { return `${cur} ${v.toFixed(2)}`; } }
+function renderSpend(list) {
+  const totals = {};
+  for (const x of list) totals[x.currency] = (totals[x.currency] || 0) + x.amount;
+  const cs = Object.keys(totals);
+  $('total').textContent = cs.length ? cs.map(c => money(totals[c], c)).join(' + ') : money(0, 'INR');
+  $('spends').innerHTML = list.map(x => `<li><span>${esc(x.what)}</span><span>${esc(money(x.amount, x.currency))}</span></li>`).join('');
+  snote(list.length ? 'From email alerts; may miss some.' : 'No spending emails today.');
+}
+function parseMsgs(payload) {
+  const out = [], d = today();
+  for (const t of (Array.isArray(payload?.threads) ? payload.threads : [])) for (const m of (t.messages || [])) {
+    if (localDay(m.date) !== d) continue;
+    const who = (m.addressDisplayNames || []).find(a => a.emailAddress === m.sender);
+    out.push({from: String(who?.displayName || m.sender || ''), subject: decode(m.subject || ''), snippet: decode(m.snippet || '').slice(0, 300), time: new Date(m.date).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})});
+  }
+  return out;
+}
+async function summariseSpend(force) {
+  const key = JSON.stringify(spendMsgs);
+  if (!force && key === spendKey) return;
+  spendKey = key;
+  if (!spendMsgs.length) { renderSpend([]); return; }
+  const sample = await claude.use('sample');
+  if (!sample) { snote('Open this in Claude to use it.', true); return; }
+  snote('Checking…');
+  const prompt = `These are emails the person received today (JSON: from, subject, snippet, time). Find money the person SPENT today: card or UPI debits, purchases, payments made, bank debit alerts, order or payment receipts.
+Ignore: credits or money received, refunds, cashback, OTPs, failed or declined transactions, bills or payments that are only due, statements, offers and marketing, and anything without a clear amount.
+The same purchase is often reported twice (by the bank and by the merchant): count it once.
+Reply with JSON only: {"items": [{"what": string (merchant or purpose, at most 4 words), "amount": number, "currency": string (ISO code such as INR or USD)}]}
+Emails:
+${JSON.stringify(spendMsgs)}`;
+  try {
+    const out = await sample.json(prompt, {modelTier: 'quick', cache: !force});
+    const list = (Array.isArray(out?.items) ? out.items : []).map(x => ({what: String(x?.what || 'Payment'), amount: Number(x?.amount), currency: /^[A-Z]{3}$/.test(x?.currency) ? x.currency : 'INR'})).filter(x => isFinite(x.amount) && x.amount > 0);
+    renderSpend(list);
+  } catch (e) {
+    spendKey = '';
+    snote(e?.code === 'rate_limited' ? 'Busy, try ↻ later.' : 'Could not read spending: ' + (e?.message || e), true);
+  }
+}
+function watchSpend() {
+  if (!mcp) return;
+  spendDay = today();
+  try { typeof spendWatch === 'function' ? spendWatch() : spendWatch?.unsubscribe?.(); } catch {}
+  spendWatch = mcp.watchTool('Gmail', 'search_threads', {query: spendQuery(), pageSize: 40, view: 'THREAD_VIEW_MINIMAL'}, ev => {
+    if (ev?.type === 'data') { spendMsgs = parseMsgs(ev.result?.payload); summariseSpend(false); }
+    else if (ev?.type === 'error') snote('Could not read Gmail: ' + (ev.error?.message || ev.error?.code || ''), true);
+  }, {refetchInterval: 15 * 60 * 1000});
+}
+setInterval(() => { if (mcp && spendDay !== today()) watchSpend(); }, 60 * 1000);
 
 function icon(size, mono) {
   const c = document.createElement('canvas'); c.width = c.height = size;
@@ -151,12 +234,12 @@ function updateTray() {
   let pinned = false; try { pinned = localStorage.getItem('mw-pin') === '1'; } catch {}
   const goWidget = async () => {
     let r;
-    try { r = await desktop.window.setOptions({frame: false, transparent: true, alwaysOnTop: pinned, dragHeight: 0, hasShadow: false, resizable: true, width: 320, height: 300, minWidth: 240, minHeight: 140}); }
+    try { r = await desktop.window.setOptions({frame: false, transparent: true, alwaysOnTop: pinned, dragHeight: 0, hasShadow: false, resizable: true, width: 540, height: 300, minWidth: 300, minHeight: 160}); }
     catch (e) { note('Widget mode failed: ' + (e?.message || e), true); $('wbtn').style.display = 'inline-block'; return; }
     if (r.reloading) return;
     if (r.applied === 'next_open') { note('Quit the app fully and reopen it to see the widget.', true); return; }
     document.documentElement.classList.add('w'); $('wbtn').style.display = 'none';
-    try { if (!localStorage.getItem('mw-placed')) { await desktop.window.place({anchor: 'top_right', margin: 24, width: 320, height: 300}); localStorage.setItem('mw-placed', '1'); } } catch {}
+    try { if (!localStorage.getItem('mw-placed')) { await desktop.window.place({anchor: 'top_right', margin: 24, width: 540, height: 300}); localStorage.setItem('mw-placed', '1'); } } catch {}
     desktop.window.setVisibleOnAllWorkspaces(true).catch(() => {});
     $('pin').setAttribute('aria-pressed', String(pinned));
   };
@@ -165,7 +248,7 @@ function updateTray() {
   const p = await desktop.permissions.state().catch(() => ({}));
   if (p['menu-bar'] === 'granted') { trayOn = true; updateTray(); }
   if (p.overlay === 'granted') await goWidget();
-  else desktop.window.setOptions({titleBarStyle: 'hiddenInset', dragHeight: 36, width: 360, height: 320}).catch(() => {});
+  else desktop.window.setOptions({titleBarStyle: 'hiddenInset', dragHeight: 36, width: 580, height: 340}).catch(() => {});
   if (!document.documentElement.classList.contains('w')) {
     const b = $('wbtn'); b.style.display = 'inline-block';
     b.onclick = async () => {

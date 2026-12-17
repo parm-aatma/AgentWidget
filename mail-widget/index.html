@@ -61,7 +61,7 @@ html.w li{padding:10px 12px}
   <div class="ctl"><button id="pin" type="button" aria-pressed="false" title="Keep on top of other windows">Pin</button><button id="hide" type="button" title="Hide the widget (bring it back from the menu bar)" aria-label="Hide">×</button></div>
   <div class="top">
     <h1 id="count">Inbox<small id="sub">Checking your mail…</small></h1>
-    <button id="refresh" type="button">Refresh</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button id="wbtn" type="button" style="display:none;background:#ff7a1a">Make it a widget</button><button id="refresh" type="button">Refresh</button></div>
   </div>
   <p id="digest"></p>
   <div id="meta"></div>
@@ -253,14 +253,14 @@ async function notifyUrgent() {
   if (p.overlay === 'granted') await goWidget();
   else desktop.window.setOptions({titleBarStyle: 'hiddenInset', dragHeight: 36, width: 400, height: 680, minWidth: 320, minHeight: 400}).catch(() => {});
   if (p['menu-bar'] === 'granted') { trayOn = true; render(); }
-  if (p.overlay !== 'granted' || p['menu-bar'] === 'prompt' || p.notifications === 'prompt') {
-    const b = $('tray'); b.style.display = 'inline-block'; b.textContent = 'Make it a desktop widget';
+  if (p.overlay !== 'granted') {
+    const b = $('wbtn'); b.style.display = 'inline-block';
     b.onclick = async () => {
       const r = await desktop.permissions.request(['overlay', 'menu-bar', 'notifications']).catch(() => ({}));
-      b.style.display = 'none';
       trayOn = r['menu-bar'] === 'granted'; render(); notifyUrgent();
-      if (r.overlay === 'granted') goWidget();
-      else if (r.overlay === 'denied') { b.style.display = 'inline-block'; b.textContent = 'Widget mode was not allowed: change permissions'; b.onclick = () => desktop.permissions.manage().catch(() => {}); }
+      if (r.overlay === 'granted') { b.style.display = 'none'; goWidget(); }
+      else if (r.overlay === 'denied') { b.textContent = 'Allow widget mode'; b.onclick = () => desktop.permissions.manage().catch(() => {}); }
+      else setState('Widget mode is not available yet. Quit the app fully and open it again, then press Make it a widget.', true);
     };
   }
 })();

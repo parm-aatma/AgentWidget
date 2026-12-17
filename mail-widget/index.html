@@ -4,74 +4,46 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Inbox attention</title>
-<meta name="claude:search" content="A small floating desktop widget that reads your recent Gmail inbox and has Claude pick out the emails that need your attention. It shows a short prioritised list (urgent, today, later) with one-line summaries and suggested actions, a refresh button and a menu bar count. Similar to an inbox triage or email digest panel.">
-<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["overlay", "menu-bar", "notifications"]}</script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@600&display=swap" rel="stylesheet">
+<meta name="claude:search" content="A minimal floating desktop widget that reads your recent Gmail inbox and has Claude list, as short bullet points, only the emails that are important. If nothing is important it stays almost empty. Similar to an inbox triage or email digest panel.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["overlay", "menu-bar"]}</script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e8f1fa);--mute:light-dark(#53647a,#93a6bd);--line:light-dark(#e3ebf3,#1c2c42);--sky:#4fb3e8;--deep:light-dark(#10223a,#0b1726);--or:#ff7a1a;--card:light-dark(#f5f9fc,#112238)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e8f1fa);--mute:light-dark(#6a7b90,#8b9db3);--dot:#ff7a1a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
-header{background:var(--sky);color:#10223a;padding:28px 20px 18px;app-region:drag}
-header button{app-region:no-drag}
-.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
-h1{font:600 44px/1.05 Outfit,Inter,sans-serif;margin:0}
-h1 small{display:block;font:500 15px/1.4 Inter,sans-serif;margin-top:6px}
-#digest{margin:12px 0 0;font-size:15px;max-width:60ch}
-#meta{font-size:13px;margin-top:10px;opacity:.85}
-button{font:600 14px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:0;cursor:pointer;background:#10223a;color:#fff}
-button.ghost{background:transparent;color:var(--mute);min-height:36px;padding:0 10px;font-weight:500}
-button:focus-visible,a:focus-visible{outline:3px solid var(--or);outline-offset:2px}
-button:disabled{opacity:.6;cursor:default}
-main{padding:8px 20px 24px;max-width:720px}
-h2{font:600 13px Inter,sans-serif;color:var(--mute);margin:18px 0 8px}
-ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-li{background:var(--card);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px}
-li.urgent{border-inline-start:4px solid var(--or)}
-.t{font-weight:600}
-.t a{color:inherit;text-decoration:none}.t a:hover{text-decoration:underline}
-.f{font-size:13px;color:var(--mute)}
-.a{grid-column:1/-1;font-size:14px}
-.a b{color:var(--or);font-weight:600}
-.x{grid-row:1/3;grid-column:2;align-self:start}
-#state{padding:24px 0;color:var(--mute)}
-#state.err{color:var(--or)}
-.bar{height:4px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:12px}
-.bar i{display:block;height:100%;width:30%;background:var(--or);animation:s 1.2s infinite ease-in-out}
-@keyframes s{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
-@media(prefers-reduced-motion:reduce){.bar i{animation:none;width:100%}}
-#tray{display:none;margin-top:16px}
-footer{font-size:13px;color:var(--mute);padding:0 20px 20px}
-.ctl{display:none;gap:4px;position:absolute;top:8px;right:8px;app-region:no-drag}
-.ctl button{min-height:30px;min-width:30px;padding:0 8px;border-radius:8px;background:rgba(16,34,58,.12);color:#10223a;font-size:13px}
-.ctl button[aria-pressed=true]{background:#10223a;color:#fff}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif}
+.card{padding:14px 16px 16px;max-width:560px}
+.bar{display:flex;align-items:center;gap:6px;app-region:drag;min-height:28px}
+.bar b{font-weight:600;font-size:14px;flex:1}
+.bar button{app-region:no-drag}
+button{font:500 13px Inter,sans-serif;border:0;border-radius:8px;cursor:pointer;background:transparent;color:var(--mute);min-height:30px;min-width:30px;padding:0 8px}
+button:hover{color:var(--ink)}
+button[aria-pressed=true]{color:var(--dot)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--dot);outline-offset:2px}
+#wbtn{display:none;background:var(--dot);color:#fff}
+ul{margin:8px 0 0;padding:0 0 0 18px}
+li{margin:6px 0}li::marker{color:var(--dot)}
+li a{color:inherit;text-decoration:none}li a:hover{text-decoration:underline}
+#note{color:var(--mute);font-size:14px;margin:8px 0 0}
+#note.err{color:var(--dot)}
+#pin,#hide{display:none}
 html.w,html.w body{background:transparent;height:100%}
 html.w body{padding:6px;overflow:hidden}
-html.w .card{background:var(--bg);border-radius:18px;height:100%;overflow:auto;box-shadow:0 6px 24px rgba(0,0,0,.25);position:relative}
-html.w header{padding:40px 16px 14px;position:sticky;top:0;z-index:1}
-html.w h1{font-size:30px}html.w #digest{font-size:14px;margin-top:8px}
-html.w main{padding:4px 12px 16px}html.w footer{display:none}html.w .ctl{display:flex}
-html.w li{padding:10px 12px}
+html.w .card{background:var(--bg);border-radius:16px;height:100%;overflow:auto;box-shadow:0 4px 18px rgba(0,0,0,.22)}
+html.w #pin,html.w #hide{display:inline-block}
 </style>
 </head>
 <body>
 <div class="card">
-<header>
-  <div class="ctl"><button id="pin" type="button" aria-pressed="false" title="Keep on top of other windows">Pin</button><button id="hide" type="button" title="Hide the widget (bring it back from the menu bar)" aria-label="Hide">×</button></div>
-  <div class="top">
-    <h1 id="count">Inbox<small id="sub">Checking your mail…</small></h1>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button id="wbtn" type="button" style="display:none;background:#ff7a1a">Make it a widget</button><button id="refresh" type="button">Refresh</button></div>
+  <div class="bar">
+    <b>Mail</b>
+    <button id="wbtn" type="button">Make it a widget</button>
+    <button id="refresh" type="button" title="Check mail now" aria-label="Refresh">↻</button>
+    <button id="pin" type="button" aria-pressed="false" title="Keep on top">Pin</button>
+    <button id="hide" type="button" title="Hide" aria-label="Hide">×</button>
   </div>
-  <p id="digest"></p>
-  <div id="meta"><span id="mt"></span><span id="ver"> · v5 · not in desktop app</span></div>
-</header>
-<main>
-  <div id="state">Reading your inbox from the last 3 days…<div class="bar"><i></i></div></div>
-  <div id="lists"></div>
-  <button id="tray" type="button">Show count in menu bar</button>
-</main>
-<footer>Reads mail from your inbox for the last 3 days, leaving out the promotions and social tabs. Claude decides what needs you; open the email to be sure. Nothing is sent or changed in your mailbox.</footer>
+  <ul id="list"></ul>
+  <p id="note">Checking…</p>
 </div>
 <script type="module">
 {
@@ -79,105 +51,60 @@ const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const decode = s => new DOMParser().parseFromString(String(s ?? ''), 'text/html').body.textContent;
 const QUERY = 'in:inbox newer_than:3d -category:promotions -category:social';
-const LEVELS = [['urgent','Urgent'],['today','Today'],['later','When you can']];
-let dismissed = new Set(), threads = [], items = [], digest = '', when = null, busy = false, desktop = null, lastKey = '', notified = new Set();
-try { dismissed = new Set(JSON.parse(localStorage.getItem('mw-dismissed') || '[]')); notified = new Set(JSON.parse(localStorage.getItem('mw-notified') || '[]')); } catch {}
-const save = () => { try { localStorage.setItem('mw-dismissed', JSON.stringify([...dismissed].slice(-300))); localStorage.setItem('mw-notified', JSON.stringify([...notified].slice(-300))); } catch {} };
+let threads = [], items = [], busy = false, lastKey = '', desktop = null, trayOn = false, mcp = null;
 
-function setState(msg, err, loading) {
-  const s = $('state');
-  s.className = err ? 'err' : '';
-  s.innerHTML = esc(msg) + (loading ? '<div class="bar"><i></i></div>' : '');
-  s.style.display = msg ? '' : 'none';
-}
+function note(msg, err) { const n = $('note'); n.textContent = msg || ''; n.className = err ? 'err' : ''; n.style.display = msg ? '' : 'none'; }
 
 function render() {
-  const live = items.filter(x => !dismissed.has(x.id));
-  const n = live.length;
-  $('count').firstChild.textContent = n ? `${n} need${n === 1 ? 's' : ''} you` : 'All clear';
-  $('sub').textContent = `${threads.length} recent thread${threads.length === 1 ? '' : 's'} checked`;
-  $('digest').textContent = digest;
-  $('mt').textContent = when ? 'Updated ' + when.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : '';
-  $('lists').innerHTML = LEVELS.map(([k, label]) => {
-    const g = live.filter(x => x.level === k);
-    if (!g.length) return '';
-    return `<h2>${label}</h2><ul>${g.map(x => {
-      const href = /^https:\/\/mail\.google\.com\//.test(x.url) ? x.url : '';
-      const t = href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(x.title)}</a>` : esc(x.title);
-      return `<li class="${k}"><div class="t">${t}</div><button class="ghost x" type="button" data-id="${esc(x.id)}" aria-label="Dismiss">Done</button><div class="f">${esc(x.from)}</div><div class="a"><b>${esc(x.action)}</b>${x.why ? ' · ' + esc(x.why) : ''}</div></li>`;
-    }).join('')}</ul>`;
+  $('list').innerHTML = items.map(x => {
+    const href = /^https:\/\/mail\.google\.com\//.test(x.url) ? x.url : '';
+    return `<li>${href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(x.text)}</a>` : esc(x.text)}</li>`;
   }).join('');
-  if (when && !n) setState('Nothing needs your attention right now.');
-  updateTray(n);
+  note(items.length ? '' : 'Nothing important.');
+  updateTray();
 }
-
-$('lists').addEventListener('click', e => {
-  const b = e.target.closest('button[data-id]');
-  if (!b) return;
-  dismissed.add(b.dataset.id); save(); render();
-});
 
 async function summarise(force) {
   const key = threads.map(t => t.id + ':' + t.date).join('|');
   if (!force && key === lastKey) return;
   lastKey = key;
-  if (!threads.length) { items = []; digest = 'No new mail in the last 3 days.'; when = new Date(); setState(''); render(); return; }
+  if (!threads.length) { items = []; render(); return; }
   const sample = await claude.use('sample');
-  if (!sample) { setState('Claude summaries are not available in this view. Open this page in Claude to use it.', true); return; }
-  busy = true; $('refresh').disabled = true;
-  setState(`Claude is reading ${threads.length} threads…`, false, true);
-  const data = threads.map((t, i) => ({i, from: t.from, subject: t.subject, snippet: t.snippet, labels: t.labels, date: t.date, unread: t.unread}));
-  const prompt = `You triage a person's email inbox. Below are their recent inbox threads as JSON (latest message per thread).
-Pick ONLY the threads that genuinely need the person's attention or action: replies they owe to real people, deadlines, bills or payments due, security alerts that need action, meetings or invitations to respond to, deliveries needing action, important account notices. Skip newsletters, marketing, digests, automated FYIs and anything that needs no action.
-For each pick give: i (the thread's number), level ("urgent" = needs action within hours or security/money risk; "today"; "later"), title (max 8 words, plain), action (what to do, max 10 words, starts with a verb), why (max 12 words, the key detail such as a date or amount, or empty).
-Also give digest: one plain sentence (max 25 words) summing up what needs attention overall.
-Reply with JSON only: {"digest": string, "items": [{"i": number, "level": string, "title": string, "action": string, "why": string}]}
-Threads:
+  if (!sample) { note('Open this in Claude to use it.', true); return; }
+  busy = true; note('Checking…');
+  const data = threads.map((t, i) => ({i, from: t.from, subject: t.subject, snippet: t.snippet, labels: t.labels, date: t.date}));
+  const prompt = `From these recent inbox emails (JSON), pick ONLY the truly important ones the person must act on or know about: replies owed to real people, deadlines, payments due, security alerts needing action, invitations needing a response. Skip newsletters, marketing, digests, receipts and routine notifications. Picking none is fine and often right.
+For each pick write one plain bullet of at most 14 words saying what it is and what to do, with any key date or amount.
+Reply with JSON only: {"items": [{"i": number, "text": string}]}
+Emails:
 ${JSON.stringify(data)}`;
   try {
     const out = await sample.json(prompt, {modelTier: 'quick', cache: !force});
-    const list = Array.isArray(out?.items) ? out.items : [];
-    items = list.filter(x => threads[x?.i]).map(x => {
-      const t = threads[x.i];
-      return {id: t.id, url: t.url, from: t.from, level: LEVELS.some(([k]) => k === x.level) ? x.level : 'later', title: String(x.title || t.subject || '(no subject)'), action: String(x.action || 'Open and review'), why: String(x.why || '')};
-    });
-    digest = String(out?.digest || '');
-    when = new Date();
-    setState('');
+    items = (Array.isArray(out?.items) ? out.items : []).filter(x => threads[x?.i] && x.text).map(x => ({url: threads[x.i].url, text: String(x.text)}));
     render();
-    notifyUrgent();
   } catch (e) {
     lastKey = '';
-    const m = e?.code === 'not_granted' ? 'Claude summaries were not allowed. Press Refresh to be asked again.'
-      : e?.code === 'rate_limited' ? 'Claude is busy right now. Try Refresh in a few minutes.'
-      : 'Could not summarise your mail: ' + (e?.message || e);
-    setState(m, true);
-  } finally { busy = false; $('refresh').disabled = false; }
+    note(e?.code === 'not_granted' ? 'Claude summaries not allowed. Press ↻ to be asked again.' : e?.code === 'rate_limited' ? 'Busy, try ↻ in a few minutes.' : 'Could not summarise: ' + (e?.message || e), true);
+  } finally { busy = false; }
 }
 
 function parse(payload) {
-  const list = Array.isArray(payload?.threads) ? payload.threads : [];
-  return list.map(t => {
+  return (Array.isArray(payload?.threads) ? payload.threads : []).map(t => {
     const m = (t.messages || [])[0] || {};
     const who = (m.addressDisplayNames || []).find(a => a.emailAddress === m.sender);
-    const labels = m.labelIds || [];
-    return {id: String(t.id), url: String(t.viewUrl || m.viewUrl || ''), from: String(who?.displayName || m.sender || 'Unknown'), subject: decode(m.subject || ''), snippet: decode(m.snippet || '').slice(0, 300), labels: labels.filter(l => /IMPORTANT|STARRED|CATEGORY_/.test(l)), unread: labels.includes('UNREAD'), date: String(m.date || '')};
+    return {id: String(t.id), url: String(t.viewUrl || m.viewUrl || ''), from: String(who?.displayName || m.sender || ''), subject: decode(m.subject || ''), snippet: decode(m.snippet || '').slice(0, 300), labels: (m.labelIds || []).filter(l => /IMPORTANT|STARRED|UNREAD|CATEGORY_/.test(l)), date: String(m.date || '')};
   });
 }
 
-let mcp = null, unwatch = null;
 async function start() {
   mcp = await claude.use('mcp');
-  if (!mcp) { setState('Your Gmail connection is not available in this view. Open this page in Claude, signed in with Gmail connected.', true); return; }
-  unwatch = mcp.watchTool('Gmail', 'search_threads', {query: QUERY, pageSize: 40, view: 'THREAD_VIEW_SUMMARY'}, ev => {
-    if (ev?.type === 'data') {
-      threads = parse(ev.result?.payload);
-      if (ev.cache?.storedAt) when = new Date(ev.cache.storedAt);
-      summarise(false);
-    } else if (ev?.type === 'error') {
+  if (!mcp) { note('Gmail is not available here. Open this in Claude with Gmail connected.', true); return; }
+  mcp.watchTool('Gmail', 'search_threads', {query: QUERY, pageSize: 40, view: 'THREAD_VIEW_SUMMARY'}, ev => {
+    if (ev?.type === 'data') { threads = parse(ev.result?.payload); summarise(false); }
+    else if (ev?.type === 'error') {
       const code = ev.error?.code || '';
-      if (/auth|denied|consent|not_granted|server_not_connected/i.test(code)) { threads = []; items = []; render(); }
-      setState(code === 'server_not_connected' ? 'Gmail is not connected. Connect Gmail in Claude’s settings, then press Refresh.' : 'Could not read Gmail: ' + (ev.error?.message || code || 'unknown error'), true);
+      if (/auth|denied|consent|not_granted|server_not_connected/i.test(code)) { items = []; $('list').innerHTML = ''; }
+      note(code === 'server_not_connected' ? 'Gmail is not connected in Claude.' : 'Could not read Gmail: ' + (ev.error?.message || code), true);
     }
   }, {refetchInterval: 15 * 60 * 1000});
 }
@@ -185,88 +112,68 @@ async function start() {
 $('refresh').onclick = async () => {
   if (busy) return;
   if (!mcp) return start();
-  setState('Checking your inbox…', false, true);
-  try {
-    const r = await mcp.callTool('Gmail', 'search_threads', {query: QUERY, pageSize: 40, view: 'THREAD_VIEW_SUMMARY'});
-    threads = parse(r?.payload);
-    await summarise(true);
-  } catch (e) { setState('Could not read Gmail: ' + (e?.message || e), true); }
+  note('Checking…');
+  try { threads = parse((await mcp.callTool('Gmail', 'search_threads', {query: QUERY, pageSize: 40, view: 'THREAD_VIEW_SUMMARY'}))?.payload); await summarise(true); }
+  catch (e) { note('Could not read Gmail: ' + (e?.message || e), true); }
 };
 
-// Desktop app extras: icon, window size, menu bar count, urgent notifications.
 function icon(size, mono) {
   const c = document.createElement('canvas'); c.width = c.height = size;
   const g = c.getContext('2d'), u = size / 256;
   if (!mono) { g.fillStyle = '#4fb3e8'; g.beginPath(); g.roundRect(0, 0, size, size, 56 * u); g.fill(); }
   g.fillStyle = mono ? '#000' : '#10223a';
   g.beginPath(); g.roundRect(40 * u, 70 * u, 176 * u, 124 * u, 18 * u); g.fill();
-  g.strokeStyle = mono ? 'rgba(0,0,0,0)' : '#4fb3e8'; g.lineWidth = 14 * u;
+  g.lineWidth = 14 * u; g.strokeStyle = '#4fb3e8';
   if (mono) { g.globalCompositeOperation = 'destination-out'; g.strokeStyle = '#000'; }
   g.beginPath(); g.moveTo(52 * u, 84 * u); g.lineTo(128 * u, 142 * u); g.lineTo(204 * u, 84 * u); g.stroke();
   g.globalCompositeOperation = 'source-over';
   g.fillStyle = '#ff7a1a'; g.beginPath(); g.arc(204 * u, 70 * u, 34 * u, 0, 7); g.fill();
   return c.toDataURL('image/png');
 }
-let trayOn = false;
-async function updateTray(n) {
-  if (!desktop?.tray) return;
-  desktop.app?.dock?.setBadge(n ? String(n) : '').catch(() => {});
-  if (!trayOn) return;
-  desktop.tray.set({icon: icon(64, true), title: n ? String(n) : '', toolTip: n ? `${n} email${n === 1 ? '' : 's'} need you` : 'Inbox all clear', click: () => desktop.window.show().catch(() => {})}).catch(() => {});
+function updateTray() {
+  const n = items.length;
+  desktop?.app?.dock?.setBadge(n ? String(n) : '').catch(() => {});
+  if (trayOn) desktop.tray.set({icon: icon(64, true), title: n ? String(n) : '', toolTip: n ? `${n} important email${n === 1 ? '' : 's'}` : 'Nothing important', click: () => desktop.window.show().catch(() => {})}).catch(() => {});
 }
-async function notifyUrgent() {
-  if (!desktop?.notification) return;
-  const st = await desktop.permissions.state('notifications').catch(() => '');
-  if (st !== 'granted') return;
-  for (const x of items) if (x.level === 'urgent' && !notified.has(x.id) && !dismissed.has(x.id)) {
-    notified.add(x.id);
-    desktop.notification.show({body: `${x.title}: ${x.action}`.slice(0, 300)}).catch(() => {});
-  }
-  save();
-}
+
 (async () => {
   desktop = await claude.use('desktop');
   if (!desktop?.window) {
     const st = await desktop?.install?.state().catch(() => 'unavailable');
     if (st === 'available' || (st === 'installed' && desktop.install.open)) {
-      const b = $('tray'); b.style.display = 'inline-block';
-      b.textContent = st === 'available' ? 'Install as desktop app' : 'Open desktop app';
+      const b = $('wbtn'); b.style.display = 'inline-block';
+      b.textContent = st === 'available' ? 'Install app' : 'Open app';
       b.onclick = () => desktop.install[st === 'available' ? 'request' : 'open']().catch(() => {});
     }
     return;
   }
   desktop.app.dock.setIcon(icon(256)).catch(() => {});
   let pinned = false; try { pinned = localStorage.getItem('mw-pin') === '1'; } catch {}
-  const widgetOpts = () => ({frame: false, transparent: true, alwaysOnTop: pinned, dragHeight: 0, hasShadow: false, resizable: true, width: 360, height: 540, minWidth: 300, minHeight: 320});
   const goWidget = async () => {
     let r;
-    try { r = await desktop.window.setOptions(widgetOpts()); }
-    catch (e) { setState('Could not switch to widget mode: ' + (e?.message || e), true); $('wbtn').style.display = 'inline-block'; return false; }
-    if (r.reloading) return true;
-    if (r.applied === 'next_open') { setState('Widget mode is saved. Quit the app fully and open it again to see it.', true); return false; }
+    try { r = await desktop.window.setOptions({frame: false, transparent: true, alwaysOnTop: pinned, dragHeight: 0, hasShadow: false, resizable: true, width: 320, height: 300, minWidth: 240, minHeight: 140}); }
+    catch (e) { note('Widget mode failed: ' + (e?.message || e), true); $('wbtn').style.display = 'inline-block'; return; }
+    if (r.reloading) return;
+    if (r.applied === 'next_open') { note('Quit the app fully and reopen it to see the widget.', true); return; }
     document.documentElement.classList.add('w'); $('wbtn').style.display = 'none';
-    try { if (!localStorage.getItem('mw-placed')) { await desktop.window.place({anchor: 'top_right', margin: 24, width: 360, height: 540}); localStorage.setItem('mw-placed', '1'); } } catch {}
+    try { if (!localStorage.getItem('mw-placed')) { await desktop.window.place({anchor: 'top_right', margin: 24, width: 320, height: 300}); localStorage.setItem('mw-placed', '1'); } } catch {}
     desktop.window.setVisibleOnAllWorkspaces(true).catch(() => {});
     $('pin').setAttribute('aria-pressed', String(pinned));
-    return true;
   };
   $('pin').onclick = () => { pinned = !pinned; try { localStorage.setItem('mw-pin', pinned ? '1' : '0'); } catch {} goWidget(); };
   $('hide').onclick = () => desktop.window.hide().catch(() => {});
   const p = await desktop.permissions.state().catch(() => ({}));
-  $('ver').textContent = ' · v5 · widget permission: ' + (p.overlay || 'unknown');
+  if (p['menu-bar'] === 'granted') { trayOn = true; updateTray(); }
   if (p.overlay === 'granted') await goWidget();
-  else desktop.window.setOptions({titleBarStyle: 'hiddenInset', dragHeight: 36, width: 400, height: 680, minWidth: 320, minHeight: 400}).catch(() => {});
-  if (p['menu-bar'] === 'granted') { trayOn = true; render(); }
+  else desktop.window.setOptions({titleBarStyle: 'hiddenInset', dragHeight: 36, width: 360, height: 320}).catch(() => {});
   if (!document.documentElement.classList.contains('w')) {
     const b = $('wbtn'); b.style.display = 'inline-block';
     b.onclick = async () => {
-      setState('Asking for widget permission…');
-      const r = await desktop.permissions.request(['overlay', 'menu-bar', 'notifications']).catch(e => { setState('Permission request failed: ' + (e?.message || e), true); return {}; });
-      $('ver').textContent = ' · v5 · widget permission: ' + (r.overlay || 'unknown');
-      trayOn = r['menu-bar'] === 'granted'; render(); notifyUrgent();
-      if (r.overlay === 'granted') { b.style.display = 'none'; goWidget(); }
-      else if (r.overlay === 'denied') { b.textContent = 'Allow widget mode'; b.onclick = () => desktop.permissions.manage().catch(() => {}); }
-      else setState('Widget mode is not available yet. Quit the app fully and open it again, then press Make it a widget.', true);
+      const r = await desktop.permissions.request(['overlay', 'menu-bar']).catch(e => { note('Permission request failed: ' + (e?.message || e), true); return {}; });
+      trayOn = r['menu-bar'] === 'granted'; updateTray();
+      if (r.overlay === 'granted') goWidget();
+      else if (r.overlay === 'denied') { b.textContent = 'Allow widget'; b.onclick = () => desktop.permissions.manage().catch(() => {}); }
+      else note('Widget permission: ' + (r.overlay || 'unknown') + '. Quit and reopen the app, then try again.', true);
     };
   }
 })();

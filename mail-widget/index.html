@@ -64,7 +64,7 @@ html.w li{padding:10px 12px}
     <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button id="wbtn" type="button" style="display:none;background:#ff7a1a">Make it a widget</button><button id="refresh" type="button">Refresh</button></div>
   </div>
   <p id="digest"></p>
-  <div id="meta"></div>
+  <div id="meta"><span id="mt"></span><span id="ver"> · v5 · not in desktop app</span></div>
 </header>
 <main>
   <div id="state">Reading your inbox from the last 3 days…<div class="bar"><i></i></div></div>
@@ -97,7 +97,7 @@ function render() {
   $('count').firstChild.textContent = n ? `${n} need${n === 1 ? 's' : ''} you` : 'All clear';
   $('sub').textContent = `${threads.length} recent thread${threads.length === 1 ? '' : 's'} checked`;
   $('digest').textContent = digest;
-  $('meta').textContent = when ? 'Updated ' + when.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : '';
+  $('mt').textContent = when ? 'Updated ' + when.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : '';
   $('lists').innerHTML = LEVELS.map(([k, label]) => {
     const g = live.filter(x => x.level === k);
     if (!g.length) return '';
@@ -239,9 +239,12 @@ async function notifyUrgent() {
   let pinned = false; try { pinned = localStorage.getItem('mw-pin') === '1'; } catch {}
   const widgetOpts = () => ({frame: false, transparent: true, alwaysOnTop: pinned, dragHeight: 0, hasShadow: false, resizable: true, width: 360, height: 540, minWidth: 300, minHeight: 320});
   const goWidget = async () => {
-    const r = await desktop.window.setOptions(widgetOpts()).catch(() => null);
-    if (!r || r.reloading) return !!r;
-    document.documentElement.classList.add('w');
+    let r;
+    try { r = await desktop.window.setOptions(widgetOpts()); }
+    catch (e) { setState('Could not switch to widget mode: ' + (e?.message || e), true); $('wbtn').style.display = 'inline-block'; return false; }
+    if (r.reloading) return true;
+    if (r.applied === 'next_open') { setState('Widget mode is saved. Quit the app fully and open it again to see it.', true); return false; }
+    document.documentElement.classList.add('w'); $('wbtn').style.display = 'none';
     try { if (!localStorage.getItem('mw-placed')) { await desktop.window.place({anchor: 'top_right', margin: 24, width: 360, height: 540}); localStorage.setItem('mw-placed', '1'); } } catch {}
     desktop.window.setVisibleOnAllWorkspaces(true).catch(() => {});
     $('pin').setAttribute('aria-pressed', String(pinned));
@@ -250,13 +253,16 @@ async function notifyUrgent() {
   $('pin').onclick = () => { pinned = !pinned; try { localStorage.setItem('mw-pin', pinned ? '1' : '0'); } catch {} goWidget(); };
   $('hide').onclick = () => desktop.window.hide().catch(() => {});
   const p = await desktop.permissions.state().catch(() => ({}));
+  $('ver').textContent = ' · v5 · widget permission: ' + (p.overlay || 'unknown');
   if (p.overlay === 'granted') await goWidget();
   else desktop.window.setOptions({titleBarStyle: 'hiddenInset', dragHeight: 36, width: 400, height: 680, minWidth: 320, minHeight: 400}).catch(() => {});
   if (p['menu-bar'] === 'granted') { trayOn = true; render(); }
-  if (p.overlay !== 'granted') {
+  if (!document.documentElement.classList.contains('w')) {
     const b = $('wbtn'); b.style.display = 'inline-block';
     b.onclick = async () => {
-      const r = await desktop.permissions.request(['overlay', 'menu-bar', 'notifications']).catch(() => ({}));
+      setState('Asking for widget permission…');
+      const r = await desktop.permissions.request(['overlay', 'menu-bar', 'notifications']).catch(e => { setState('Permission request failed: ' + (e?.message || e), true); return {}; });
+      $('ver').textContent = ' · v5 · widget permission: ' + (r.overlay || 'unknown');
       trayOn = r['menu-bar'] === 'granted'; render(); notifyUrgent();
       if (r.overlay === 'granted') { b.style.display = 'none'; goWidget(); }
       else if (r.overlay === 'denied') { b.textContent = 'Allow widget mode'; b.onclick = () => desktop.permissions.manage().catch(() => {}); }

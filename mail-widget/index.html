@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Inbox attention</title>
-<meta name="claude:search" content="A minimal floating desktop widget that reads your recent Gmail inbox and has Claude list, as short bullet points, only the emails that are important, beside a column totalling the money you spent today from transaction emails. If nothing is important the mail side stays almost empty. Similar to an inbox triage or email digest panel.">
-<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["overlay", "menu-bar"]}</script>
+<meta name="claude:search" content="A minimal floating desktop widget that reads your recent Gmail inbox and has Claude list, as short bullet points, only the emails that are important, beside a column totalling the money you spent today from transaction emails and your step count from a file an iPhone Shortcut saves to iCloud Drive. If nothing is important the mail side stays almost empty. Similar to an inbox triage or email digest panel.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["overlay", "menu-bar", "full-access"]}</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e8f1fa);--mute:light-dark(#6a7b90,#8b9db3);--dot:#ff7a1a}
@@ -13,16 +13,18 @@
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif}
 .card{padding:14px 16px 16px;max-width:760px}
-.cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
+.cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,.8fr);gap:16px}
 @media(max-width:420px){.cols{grid-template-columns:minmax(0,1fr)}}
-.spend{border-inline-start:1px solid light-dark(#e3ebf3,#1c2c42);padding-inline-start:16px}
-.spend h3{font-weight:600;font-size:14px;margin:0;min-height:28px;display:flex;align-items:center}
-#total{font-size:26px;font-weight:600;line-height:1.1;margin-top:8px}
+.spend,.steps{border-inline-start:1px solid light-dark(#e3ebf3,#1c2c42);padding-inline-start:16px}
+.spend h3,.steps h3{font-weight:600;font-size:14px;margin:0;min-height:28px;display:flex;align-items:center}
+#total,#stepn{font-size:26px;font-weight:600;line-height:1.1;margin-top:8px}
 #spends{list-style:none;padding:0;margin:8px 0 0;font-size:13px}
 #spends li{display:flex;justify-content:space-between;gap:8px;margin:4px 0}
 #spends li span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
-#snote{color:var(--mute);font-size:13px;margin:6px 0 0}
-#snote.err{color:var(--dot)}
+#snote,#stnote{color:var(--mute);font-size:13px;margin:6px 0 0}
+#snote.err,#stnote.err{color:var(--dot)}
+#stepn.old{color:var(--mute)}
+#stbtn{display:none;margin-top:8px;background:var(--dot);color:#fff}
 .bar{display:flex;align-items:center;gap:6px;app-region:drag;min-height:28px}
 .bar b{font-weight:600;font-size:14px;flex:1}
 .bar button{app-region:no-drag}
@@ -60,6 +62,12 @@ html.w #pin,html.w #hide{display:inline-block}
     <div id="total">–</div>
     <ul id="spends"></ul>
     <p id="snote">Checking…</p>
+  </div>
+  <div class="steps">
+    <h3>Steps</h3>
+    <div id="stepn">–</div>
+    <p id="stnote">Open the installed app to see steps.</p>
+    <button id="stbtn" type="button">Connect steps</button>
   </div>
 </div></div>
 <script type="module">
@@ -219,6 +227,56 @@ function updateTray() {
   if (trayOn) desktop.tray.set({icon: icon(64, true), title: n ? String(n) : '', toolTip: n ? `${n} important email${n === 1 ? '' : 's'}` : 'Nothing important', click: () => desktop.window.show().catch(() => {})}).catch(() => {});
 }
 
+// ---- Steps, from a file an iPhone Shortcut saves to iCloud Drive ----
+const STEP_FILES = [
+  '~/Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents/steps.txt',
+  '~/Library/Mobile Documents/com~apple~CloudDocs/Shortcuts/steps.txt',
+  '~/Library/Mobile Documents/com~apple~CloudDocs/steps.txt'];
+function stnote(msg, err) { const n = $('stnote'); n.textContent = msg || ''; n.className = err ? 'err' : ''; n.style.display = msg ? '' : 'none'; }
+async function readSteps() {
+  const fs = desktop.fs;
+  for (const f of STEP_FILES) {
+    const slash = f.lastIndexOf('/'), stub = f.slice(0, slash + 1) + '.' + f.slice(slash + 1) + '.icloud';
+    if (!(await fs.exists(f).catch(() => false))) {
+      if (await fs.exists(stub).catch(() => false)) await desktop.childProcess.exec(`brctl download "${f.replace('~', '$HOME')}"`, {timeout: 15000}).catch(() => {});
+      if (!(await fs.exists(f).catch(() => false))) continue;
+    }
+    const [text, st] = await Promise.all([fs.readFile(f, 'utf8'), fs.stat(f)]);
+    return {text, mtime: st.mtimeMs};
+  }
+  return null;
+}
+async function loadSteps() {
+  try {
+    const got = await readSteps();
+    if (!got) { $('stepn').textContent = '–'; stnote('No steps.txt in iCloud Drive yet. Set up the Shortcut.', true); return; }
+    const t = got.text.replace(/\u00a0/g, ' ');
+    const date = (t.match(/\d{4}-\d{2}-\d{2}/) || [])[0] || localDay(got.mtime);
+    const rest = t.replace(/\d{4}-\d{2}-\d{2}/, ' ').replace(/\d{1,2}:\d{2}(:\d{2})?/g, ' ');
+    const num = Math.round(Number(((rest.match(/\d[\d,]*(\.\d+)?/) || [])[0] || '').replace(/,/g, '')));
+    if (!isFinite(num) || !(rest.match(/\d/))) { stnote('Could not read a number in steps.txt.', true); return; }
+    const fresh = date === today();
+    $('stepn').textContent = fresh ? num.toLocaleString() : '0';
+    $('stepn').className = fresh ? '' : 'old';
+    stnote(fresh ? 'Updated ' + new Date(got.mtime).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : `No update yet today (last: ${num.toLocaleString()} on ${date})`);
+  } catch (e) { stnote('Could not read steps: ' + (e?.message || e), true); }
+}
+let stepTimer = null;
+function setupSteps(state) {
+  const b = $('stbtn');
+  const go = () => { b.style.display = 'none'; loadSteps(); clearInterval(stepTimer); stepTimer = setInterval(loadSteps, 5 * 60 * 1000); };
+  if (state === 'granted') return go();
+  if (state === 'unavailable') { stnote('Steps need full access, which is not available here. Quit and reopen the app, or check its Permissions.', true); }
+  else stnote('Steps need permission to read one file in iCloud Drive.');
+  b.style.display = 'inline-block';
+  b.onclick = async () => {
+    const r = await desktop.permissions.request(['full-access']).catch(e => { stnote('Permission request failed: ' + (e?.message || e), true); return {}; });
+    if (r['full-access'] === 'granted') go();
+    else if (r['full-access'] === 'denied') { b.textContent = 'Allow access'; b.onclick = () => desktop.permissions.manage().catch(() => {}); stnote('Access was not allowed.', true); }
+    else stnote('Full access is not available: ' + (r['full-access'] || 'unknown') + '.', true);
+  };
+}
+
 (async () => {
   desktop = await claude.use('desktop');
   if (!desktop?.window) {
@@ -234,12 +292,12 @@ function updateTray() {
   let pinned = false; try { pinned = localStorage.getItem('mw-pin') === '1'; } catch {}
   const goWidget = async () => {
     let r;
-    try { r = await desktop.window.setOptions({frame: false, transparent: true, alwaysOnTop: pinned, dragHeight: 0, hasShadow: false, resizable: true, width: 540, height: 300, minWidth: 300, minHeight: 160}); }
+    try { r = await desktop.window.setOptions({frame: false, transparent: true, alwaysOnTop: pinned, dragHeight: 0, hasShadow: false, resizable: true, width: 680, height: 300, minWidth: 300, minHeight: 160}); }
     catch (e) { note('Widget mode failed: ' + (e?.message || e), true); $('wbtn').style.display = 'inline-block'; return; }
     if (r.reloading) return;
     if (r.applied === 'next_open') { note('Quit the app fully and reopen it to see the widget.', true); return; }
     document.documentElement.classList.add('w'); $('wbtn').style.display = 'none';
-    try { if (!localStorage.getItem('mw-placed')) { await desktop.window.place({anchor: 'top_right', margin: 24, width: 540, height: 300}); localStorage.setItem('mw-placed', '1'); } } catch {}
+    try { if (!localStorage.getItem('mw-placed')) { await desktop.window.place({anchor: 'top_right', margin: 24, width: 680, height: 300}); localStorage.setItem('mw-placed', '1'); } } catch {}
     desktop.window.setVisibleOnAllWorkspaces(true).catch(() => {});
     $('pin').setAttribute('aria-pressed', String(pinned));
   };
@@ -247,8 +305,9 @@ function updateTray() {
   $('hide').onclick = () => desktop.window.hide().catch(() => {});
   const p = await desktop.permissions.state().catch(() => ({}));
   if (p['menu-bar'] === 'granted') { trayOn = true; updateTray(); }
+  setupSteps(p['full-access']);
   if (p.overlay === 'granted') await goWidget();
-  else desktop.window.setOptions({titleBarStyle: 'hiddenInset', dragHeight: 36, width: 580, height: 340}).catch(() => {});
+  else desktop.window.setOptions({titleBarStyle: 'hiddenInset', dragHeight: 36, width: 720, height: 340}).catch(() => {});
   if (!document.documentElement.classList.contains('w')) {
     const b = $('wbtn'); b.style.display = 'inline-block';
     b.onclick = async () => {
